@@ -1,0 +1,222 @@
+const { app, BrowserWindow, shell, session } = require('electron');
+const path = require('path');
+const { setup: setupPushReceiver } = require('firebase-electron');
+
+// Cloudflare Turnstile fix (Dec 9, 2026): the sign-in bot check failed in the
+// desktop app with "Bot verification could not load" even though it works in
+// a real browser. Root cause: the old code patched the user agent per-session
+// (session.setUserAgent), but the Turnstile challenge iframe's own requests
+// still went out with Electron's native UA, so Cloudflare saw two different
+// user agents inside one challenge and rejected it as a spoof. The fix is to
+// set the identity once, process-wide, with app.userAgentFallback before any
+// session exists, so every request path (document, subframe, worker, challenge
+// traffic) sends the same stock-Chrome string. Never re-add a per-session or
+// per-window setUserAgent override — that is what broke Turnstile.
+const platformToken =
+  process.platform === 'win32'
+    ? 'Windows NT 10.0; Win64; x64'
+    : process.platform === 'darwin'
+      ? 'Macintosh; Intel Mac OS X 10_15_7'
+      : 'X11; Linux x86_64';
+app.userAgentFallback = `Mozilla/5.0 (${platformToken}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`;
+
+const TRUSTED_ORIGIN = 'https://skypeekweather.com';
+const ALLOWED_EXACT_HOSTS = new Set([
+  'skypeekweather.com',
+  'www.skypeekweather.com',
+  'challenges.cloudflare.com',
+  'accounts.google.com',
+  'accounts.youtube.com',
+  'myaccount.google.com',
+  'gds.google.com',
+  'consent.google.com',
+  'ogs.google.com',
+  'google.com',
+  'www.google.com',
+  'appleid.apple.com',
+  'appleid.cdn-apple.com',
+  'idmsa.apple.com'
+]);
+
+const ALLOWED_HOST_SUFFIXES = [
+  '.skypeekweather.com',
+  '.challenges.cloudflare.com',
+  '.googleapis.com',
+  '.gstatic.com',
+  '.firebaseapp.com',
+  '.web.app',
+  '.supabase.co',
+  '.lovable.app'
+];
+
+const ICON_PATH = path.join(__dirname, 'icon.ico');
+let mainWindow = null;
+
+function isAllowedInAppUrl(rawUrl) {
+  if (!rawUrl || rawUrl === 'about:blank') {
+    return true;
+  }
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') {
+      return false;
+    }
+    const host = parsed.hostname.toLowerCase();
+    if (ALLOWED_EXACT_HOSTS.has(host)) {
+      return true;
+    }
+    return ALLOWED_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
+  } catch {
+    return false;
+  }
+}
+
+function isTrustedOrigin(url) {
+  try {
+    const origin = new URL(url).origin;
+    return origin === TRUSTED_ORIGIN || origin === 'https://www.skypeekweather.com';
+  } catch {
+    return false;
+  }
+}
+
+function openExternalIfHttp(url) {
+  if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
+    shell.openExternal(url);
+  }
+}
+
+function attachNavigationGuards(webContents) {
+  // Keep OAuth popups (Google/Apple/Firebase/Supabase) in-app so auth completes in Electron
+  webContents.setWindowOpenHandler(({ url }) => {
+    if (!isAllowedInAppUrl(url)) {
+      openExternalIfHttp(url);
+      return { action: 'deny' };
+    }
+    return {
+      action: 'allow',
+      overrideBrowserWindowOptions: {
+        autoHideMenuBar: false,
+        icon: ICON_PATH,
+        webPreferences: {
+          nodeIntegration: false,
+          contextIsolation: true,
+          sandbox: true,
+          spellcheck: false
+        }
+      }
+    };
+  });
+
+  webContents.on('did-create-window', (childWindow) => {
+    childWindow.removeMenu();
+    attachNavigationGuards(childWindow.webContents);
+  });
+
+  webContents.on('will-navigate', (event, url) => {
+    if (!isAllowedInAppUrl(url)) {
+      event.preventDefault();
+      openExternalIfHttp(url);
+    }
+  });
+}
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1200,
+    height: 800,
+    show: true,
+    autoHideMenuBar: false,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      spellcheck: false,
+      preload: path.join(__dirname, 'preload.js')
+    },
+    icon: ICON_PATH
+  });
+
+  // Set up Firebase push notifications (must be called before did-finish-load)
+  setupPushReceiver(mainWindow.webContents);
+
+  // Show window smoothly once initial render is ready, with a fallback if loading fails
+  let shown = false;
+  const showWindow = () => {
+    if (!shown && mainWindow && !mainWindow.isDestroyed()) {
+      shown = true;
+      mainWindow.show();
+    }
+  };
+  mainWindow.once('ready-to-show', showWindow);
+
+  // Load the website
+  mainWindow.loadURL(`${TRUSTED_ORIGIN}/`);
+
+  // Log loading errors to console and ensure window is visible on failure
+  mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription) => {
+    console.error(`Failed to load URL: ${errorCode} - ${errorDescription}`);
+    showWindow();
+  });
+
+  // Remove the menu bar completely
+  mainWindow.removeMenu();
+
+  // Security & Auth: Keep trusted app and OAuth flows in-app; open other external links in browser
+  attachNavigationGuards(mainWindow.webContents);
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+}
+
+// Ensure only a single instance of SkyPeek runs at a time
+const gotTheLock = app.requestSingleInstanceLock();
+if (!gotTheLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+
+  app.whenReady().then(() => {
+    // Set the App User Model ID for Windows Notification Action Center integration
+    if (process.platform === 'win32') {
+      app.setAppUserModelId('com.skypeek.desktop');
+    }
+
+    // NOTE: no per-session setUserAgent here on purpose — the user agent is set
+    // process-wide via app.userAgentFallback at the top of this file. A
+    // per-session override is what broke Cloudflare Turnstile (see top comment).
+
+    // Security: Restrict notification permission approval to trusted origin only
+    session.defaultSession.setPermissionCheckHandler((webContents, permission, requestingOrigin) => {
+      if (permission === 'notifications') {
+        return isTrustedOrigin(requestingOrigin);
+      }
+      return false;
+    });
+
+    session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
+      if (permission === 'notifications') {
+        const requestingUrl = details && details.requestingUrl ? details.requestingUrl : webContents.getURL();
+        callback(isTrustedOrigin(requestingUrl));
+      } else {
+        callback(false);
+      }
+    });
+
+    createWindow();
+
+    app.on('activate', function () {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+}
+
+app.on('window-all-closed', function () {
+  if (process.platform !== 'darwin') app.quit();
+});
