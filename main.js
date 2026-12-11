@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, session } = require('electron');
+const { app, BrowserWindow, shell, session, ipcMain, Notification } = require('electron');
 const path = require('path');
 const { setup: setupPushReceiver } = require('firebase-electron');
 
@@ -169,6 +169,53 @@ function createWindow() {
     mainWindow = null;
   });
 }
+
+// Native notifications: the renderer delegates display here because the
+// HTML5 Notification API in Electron never registers the app with Windows
+// notification settings (SkyPeek does not appear there, toasts are dropped).
+ipcMain.on('skypeek:show-notification', (event, payload) => {
+  try {
+    const senderUrl = event.senderFrame ? event.senderFrame.url : event.sender.getURL();
+    if (!isTrustedOrigin(senderUrl)) return;
+    if (!Notification.isSupported()) return;
+    const title = typeof payload?.title === 'string' && payload.title
+      ? payload.title.slice(0, 200)
+      : 'SkyPeek';
+    const body = typeof payload?.body === 'string' ? payload.body.slice(0, 500) : '';
+    const notification = new Notification({ title, body, icon: ICON_PATH });
+    notification.on('click', () => {
+      if (mainWindow) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.focus();
+        const url = typeof payload?.url === 'string' ? payload.url : '';
+        if (url) {
+          const target = url.startsWith('http') ? url : new URL(url, TRUSTED_ORIGIN).toString();
+          if (isTrustedOrigin(target)) mainWindow.loadURL(target);
+        }
+      }
+    });
+    notification.show();
+  } catch (error) {
+    console.error('Failed to show native notification', error);
+  }
+});
+
+// A push message that fails to decrypt must not crash the whole app with a
+// main-process error dialog (seen Dec 11, 2026 when registration lacked a
+// vapidKey). Drop those messages; rethrow anything else.
+process.on('uncaughtException', (error) => {
+  const message = error && error.message ? error.message : '';
+  if (
+    message.includes('ERR_CRYPTO_ECDH_INVALID_PUBLIC_KEY') ||
+    message.includes('crypto-key is missing') ||
+    message.includes('salt is missing') ||
+    message.includes('Unsupported state or unable to authenticate data')
+  ) {
+    console.warn('Push message dropped as it could not be decrypted:', message);
+    return;
+  }
+  throw error;
+});
 
 // Ensure only a single instance of SkyPeek runs at a time
 const gotTheLock = app.requestSingleInstanceLock();

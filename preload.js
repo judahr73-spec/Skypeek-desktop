@@ -25,4 +25,10 @@ contextBridge.exposeInMainWorld('electronPush', {
   onError: (callback) => {
     ipcRenderer.on(NOTIFICATION_SERVICE_ERROR, (_, error) => callback(error));
   },
+  // Ask the main process to show a native OS notification. The renderer's
+  // HTML5 Notification API does not register the app with Windows
+  // notification settings, so toasts silently never appear.
+  showNotification: (payload) => {
+    ipcRenderer.send('skypeek:show-notification', payload);
+  },
 });
