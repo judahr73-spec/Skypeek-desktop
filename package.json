@@ -39,12 +39,7 @@
       "!node_modules/.bin",
       "!**/*.{iml,o,hprof,orig,pyc,pyo,rbc,swp,csproj,sln,xproj}",
       "!**/*.map"
-    ],
-    "msi": {
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "SkyPeek"
-    }
+    ]
   },
   "keywords": [],
   "author": "SkyPeek",
