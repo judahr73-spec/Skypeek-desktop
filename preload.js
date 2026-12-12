@@ -32,3 +32,13 @@ contextBridge.exposeInMainWorld('electronPush', {
     ipcRenderer.send('skypeek:show-notification', payload);
   },
 });
+
+// Listen for permission request from web contents
+ipcRenderer.on('skypeek:request-notification-permission', async () => {
+  try {
+    // Request permission from main process - shows system dialog
+    Notification.requestPermission();
+  } catch (error) {
+    console.error('Failed to request notification permission:', error);
+  }
+});

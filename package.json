@@ -51,5 +51,8 @@
   },
   "dependencies": {
     "firebase-electron": "^1.1.0"
+  },
+  "allowScripts": {
+    "protobufjs@7.6.2": true
   }
 }

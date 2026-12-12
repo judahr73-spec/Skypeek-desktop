@@ -1,4 +1,5 @@
 const { app, BrowserWindow, shell, session, ipcMain, Notification } = require('electron');
+const fs = require('fs');
 const path = require('path');
 const { setup: setupPushReceiver } = require('firebase-electron');
 
@@ -164,6 +165,31 @@ function createWindow() {
 
   // Security & Auth: Keep trusted app and OAuth flows in-app; open other external links in browser
   attachNavigationGuards(mainWindow.webContents);
+
+  // Flag file to track first launch for notification registration
+  const FLAG_FILE = app.getPath('userData');
+  const FIRST_LAUNCH_FLAG = path.join(FLAG_FILE, 'first-launch-done');
+
+  // Show welcome notification on first launch
+  const alreadyRegistered = fs.existsSync(FIRST_LAUNCH_FLAG);
+  if (!alreadyRegistered) {
+    (async () => {
+      const welcomeMsg = process.platform === 'win32'
+        ? 'SkyPeek notifications are enabled'
+        : process.platform === 'darwin'
+          ? 'SkyPeek notifications are enabled'
+          : 'SkyPeek notifications are enabled';
+      const notification = new Notification({
+        title: 'SkyPeek',
+        body: welcomeMsg,
+        icon: ICON_PATH,
+        silent: false
+      });
+      notification.show();
+      fs.writeFileSync(FIRST_LAUNCH_FLAG, JSON.stringify({ date: Date.now() }));
+      console.log('SkyPeek registered with Windows notification settings');
+    })();
+  }
 
   mainWindow.on('closed', () => {
     mainWindow = null;
