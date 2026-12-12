@@ -3,6 +3,13 @@ const fs = require('fs');
 const path = require('path');
 const { setup: setupPushReceiver } = require('firebase-electron');
 
+// Set the App User Model ID before any window or notification exists so
+// Windows matches toasts to the SkyPeek Start Menu shortcut instead of
+// labeling them "Electron".
+if (process.platform === 'win32') {
+  app.setAppUserModelId('com.skypeek.desktop');
+}
+
 // Cloudflare Turnstile fix (Dec 9, 2026): the sign-in bot check failed in the
 // desktop app with "Bot verification could not load" even though it works in
 // a real browser. Root cause: the old code patched the user agent per-session
@@ -256,11 +263,6 @@ if (!gotTheLock) {
   });
 
   app.whenReady().then(() => {
-    // Set the App User Model ID for Windows Notification Action Center integration
-    if (process.platform === 'win32') {
-      app.setAppUserModelId('com.skypeek.desktop');
-    }
-
     // NOTE: no per-session setUserAgent here on purpose — the user agent is set
     // process-wide via app.userAgentFallback at the top of this file. A
     // per-session override is what broke Cloudflare Turnstile (see top comment).

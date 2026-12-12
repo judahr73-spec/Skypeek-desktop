@@ -39,7 +39,12 @@
       "!node_modules/.bin",
       "!**/*.{iml,o,hprof,orig,pyc,pyo,rbc,swp,csproj,sln,xproj}",
       "!**/*.map"
-    ]
+    ],
+    "msi": {
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "SkyPeek"
+    }
   },
   "keywords": [],
   "author": "SkyPeek",
@@ -51,8 +56,5 @@
   },
   "dependencies": {
     "firebase-electron": "^1.1.0"
-  },
-  "allowScripts": {
-    "protobufjs@7.6.2": true
   }
 }
