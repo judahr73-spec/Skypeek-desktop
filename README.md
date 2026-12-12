@@ -40,7 +40,7 @@ National Weather Service alerts are treated as authoritative for severe weather 
 SkyPeek Desktop wraps the SkyPeek Weather web experience in a focused Windows window. It provides:
 
 - A dedicated desktop experience without a browser tab
-- Google and Apple sign-in support
+- Google  sign-in support
 - Firebase push notifications
 - In-app authentication and navigation
 - A Windows MSI installer with a desktop shortcut
