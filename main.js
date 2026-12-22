@@ -111,8 +111,7 @@ function attachNavigationGuards(webContents) {
           nodeIntegration: false,
           contextIsolation: true,
           sandbox: true,
-          spellcheck: false,
-          devTools: true
+          spellcheck: false
         }
       }
     };
@@ -146,9 +145,11 @@ function attachDevToolsShortcut(webContents) {
   });
 }
 
-app.on('web-contents-created', (event, webContents) => {
-  attachDevToolsShortcut(webContents);
-});
+if (!app.isPackaged) {
+  app.on('web-contents-created', (event, webContents) => {
+    attachDevToolsShortcut(webContents);
+  });
+}
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -161,7 +162,6 @@ function createWindow() {
       contextIsolation: true,
       sandbox: true,
       spellcheck: false,
-      devTools: true,
       preload: path.join(__dirname, 'preload.js')
     },
     icon: ICON_PATH
@@ -289,22 +289,18 @@ if (!gotTheLock) {
     // process-wide via app.userAgentFallback at the top of this file. A
     // per-session override is what broke Cloudflare Turnstile (see top comment).
 
+    const sensitivePermissionTypes = new Set(['notifications', 'geolocation', 'geolocation-approximate']);
+
     // Security: Restrict sensitive web permissions to trusted origins only.
     session.defaultSession.setPermissionCheckHandler((webContents, permission, requestingOrigin) => {
-      if (permission === 'notifications') {
-        return isTrustedOrigin(requestingOrigin);
-      }
-      if (permission === 'geolocation' || permission === 'geolocation-approximate') {
+      if (sensitivePermissionTypes.has(permission)) {
         return isTrustedOrigin(requestingOrigin);
       }
       return false;
     });
 
     session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
-      if (permission === 'notifications') {
-        const requestingUrl = details && details.requestingUrl ? details.requestingUrl : webContents.getURL();
-        callback(isTrustedOrigin(requestingUrl));
-      } else if (permission === 'geolocation' || permission === 'geolocation-approximate') {
+      if (sensitivePermissionTypes.has(permission)) {
         const requestingUrl = details && details.requestingUrl ? details.requestingUrl : webContents.getURL();
         callback(isTrustedOrigin(requestingUrl));
       } else {
