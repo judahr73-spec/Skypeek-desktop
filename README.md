@@ -85,17 +85,19 @@ npm start
 npm run build
 ```
 
-The build creates the Windows unpacked application in `dist\win-unpacked`. The post-build step embeds the SkyPeek icon into `SkyPeek.exe`.
+The build creates the Windows unpacked application in `dist\win-unpacked`. The `afterPack` hook updates `SkyPeek.exe` version metadata and embeds `icon.ico`.
 
 ## How It Works
 
 - `main.js` manages the Electron lifecycle, window creation, navigation security, and notification permissions.
 - `preload.js` provides a context-isolated bridge for Firebase push notifications.
-- `scripts\set-icon.js` embeds the application icon into the Windows executable.
+- `scripts\afterPack.js` updates Windows executable metadata and embeds the application icon.
 - `package.json` contains the Electron, build, and MSI configuration.
 - `icon.ico` is the SkyPeek application icon.
 
-The app restricts notification permissions to the trusted SkyPeek origin, keeps authentication popups inside the application, and allows only one SkyPeek instance to run.
+The app restricts notification and geolocation permissions to the trusted SkyPeek origins, keeps authentication popups inside the application, and allows only one SkyPeek instance to run.
+
+On Windows, geolocation also requires Location services and app-location access to be enabled in Settings. Trusted origins are `https://skypeekweather.com` and `https://www.skypeekweather.com`.
 
 ## Privacy and Safety
 

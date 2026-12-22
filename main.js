@@ -58,6 +58,7 @@ const ALLOWED_HOST_SUFFIXES = [
 ];
 
 const ICON_PATH = path.join(__dirname, 'icon.ico');
+const NOTIFICATION_ICON_PATH = path.join(__dirname, 'icon.png');
 let mainWindow = null;
 
 function isAllowedInAppUrl(rawUrl) {
@@ -129,6 +130,27 @@ function attachNavigationGuards(webContents) {
   });
 }
 
+function attachDevToolsShortcut(webContents) {
+  webContents.on('before-input-event', (event, input) => {
+    const isF12 = input.key === 'F12';
+    const isCtrlShiftI = input.control && input.shift && input.key.toLowerCase() === 'i';
+    if (!isF12 && !isCtrlShiftI) return;
+
+    event.preventDefault();
+    if (webContents.isDevToolsOpened()) {
+      webContents.closeDevTools();
+    } else {
+      webContents.openDevTools({ mode: 'detach' });
+    }
+  });
+}
+
+if (!app.isPackaged) {
+  app.on('web-contents-created', (event, webContents) => {
+    attachDevToolsShortcut(webContents);
+  });
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1200,
@@ -167,7 +189,7 @@ function createWindow() {
     showWindow();
   });
 
-  // Remove the menu bar completely
+  // Remove the menu bar, while retaining F12/Ctrl+Shift+I DevTools shortcuts
   mainWindow.removeMenu();
 
   // Security & Auth: Keep trusted app and OAuth flows in-app; open other external links in browser
@@ -189,7 +211,7 @@ function createWindow() {
       const notification = new Notification({
         title: 'SkyPeek',
         body: welcomeMsg,
-        icon: ICON_PATH,
+        icon: NOTIFICATION_ICON_PATH,
         silent: false
       });
       notification.show();
@@ -215,7 +237,7 @@ ipcMain.on('skypeek:show-notification', (event, payload) => {
       ? payload.title.slice(0, 200)
       : 'SkyPeek';
     const body = typeof payload?.body === 'string' ? payload.body.slice(0, 500) : '';
-    const notification = new Notification({ title, body, icon: ICON_PATH });
+    const notification = new Notification({ title, body, icon: NOTIFICATION_ICON_PATH });
     notification.on('click', () => {
       if (mainWindow) {
         if (mainWindow.isMinimized()) mainWindow.restore();
@@ -267,16 +289,18 @@ if (!gotTheLock) {
     // process-wide via app.userAgentFallback at the top of this file. A
     // per-session override is what broke Cloudflare Turnstile (see top comment).
 
-    // Security: Restrict notification permission approval to trusted origin only
+    const sensitivePermissionTypes = new Set(['notifications', 'geolocation', 'geolocation-approximate']);
+
+    // Security: Restrict sensitive web permissions to trusted origins only.
     session.defaultSession.setPermissionCheckHandler((webContents, permission, requestingOrigin) => {
-      if (permission === 'notifications') {
+      if (sensitivePermissionTypes.has(permission)) {
         return isTrustedOrigin(requestingOrigin);
       }
       return false;
     });
 
     session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
-      if (permission === 'notifications') {
+      if (sensitivePermissionTypes.has(permission)) {
         const requestingUrl = details && details.requestingUrl ? details.requestingUrl : webContents.getURL();
         callback(isTrustedOrigin(requestingUrl));
       } else {

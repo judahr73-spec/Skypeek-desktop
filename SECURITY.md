@@ -47,6 +47,7 @@ Security reports may include:
 - Authentication or session bypass
 - Unsafe navigation or external-link handling
 - Notification permission abuse
+- Location/geolocation permission abuse
 - Unsafe Electron configuration
 - Data exposure or unintended data access
 - Vulnerabilities in the desktop wrapper or MSI installer
@@ -61,9 +62,11 @@ SkyPeek Desktop uses:
 - Context isolation for renderer content
 - Node.js integration disabled in application windows
 - Restricted navigation to approved hosts
-- Trusted-origin checks for notification permissions
+- Trusted-origin checks for notification and geolocation permissions
 - A single-instance application lock
 - Firebase push notification handling through a context-isolated preload bridge
+
+Location access is limited to trusted SkyPeek origins. It remains subject to the operating system's Location services and app-location settings.
 
 ## Disclosure
 
